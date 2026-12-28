@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#123b2b">
+<title>Golf Bet Tracker</title>
+<style>
+:root{--bg:#f3f6f3;--card:#fff;--ink:#17251d;--muted:#637268;--green:#185b3b;--line:#d8e2da;--soft:#e7f2ea}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,-apple-system,sans-serif}
+main{max-width:760px;margin:auto;padding:14px}.hero{background:linear-gradient(135deg,#123b2b,#26734a);color:white;padding:20px;border-radius:18px;margin-bottom:14px}
+h1{margin:0;font-size:25px}h2{font-size:19px;margin:0 0 12px}.sub{opacity:.8;font-size:13px;margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:15px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--muted);margin:0 0 5px}
+input,select{font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);width:100%;min-width:0}
+button{font:600 15px system-ui;border:1px solid var(--line);background:white;color:var(--ink);border-radius:10px;padding:10px 13px;cursor:pointer}
+button.primary{background:var(--green);color:white;border-color:var(--green)}button:disabled{opacity:.45}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.row{display:flex;align-items:center;justify-content:space-between;gap:9px}.names{display:grid;gap:8px}.player{padding:10px;border:1px solid var(--line);border-radius:11px;margin:8px 0}.player small{display:block;color:var(--muted);font-size:12px}.pill{font-size:12px;background:var(--soft);padding:5px 9px;border-radius:20px}.muted{color:var(--muted);font-size:13px}.money{font-weight:700}.pos{color:#187341}.neg{color:#b52c2c}.ledger{border-bottom:1px solid var(--line);padding:10px 0;font-size:14px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.hidden{display:none!important}.notice{font-size:13px;color:var(--muted);margin-top:10px}
+@media(max-width:420px){main{padding:10px}.card{padding:12px}.grid{gap:8px}}
+</style>
+</head>
+<body><main>
+<header class="hero"><h1>🏌️ Golf Bet Tracker</h1><div class="sub">Offline scorekeeping · Skins or Cats · Doubles</div></header>
+<section class="card" id="setup">
+<h2>Round setup</h2>
+<div class="grid">
+<div><label>Game type (choose before round)</label><select id="format"><option value="skins">Skins — ties carry</option><option value="cats">Cats — no carry</option></select></div>
+<div><label>Base bet per hole ($)</label><input id="base" type="number" min=".01" step=".25" value="1"></div>
+</div>
+<label style="margin-top:12px">Players</label><div class="names" id="names"></div>
+<div class="actions"><button id="add">＋ Add player</button><button class="primary" id="start">Start round</button></div>
+<p class="muted">Format and base bet lock once you start. Double options reset for each nine.</p>
+</section>
+<div id="game" class="hidden">
+<section class="card">
+<div class="row"><div><label>Hole</label><h2 id="holeTitle">Hole 1</h2></div><span class="pill" id="formatTag"></span></div>
+<h2>Double after the drive</h2><div id="doubles"></div>
+<p class="muted">A player who doubles and loses this hole loses 2× the base bet and cannot double again this nine. If they win, their option remains available.</p>
+<label>Hole result</label><select id="winner"></select>
+<div class="actions"><button class="primary" id="record">Record hole</button><button id="undo">Undo last</button><button id="resetNine">Start next nine / reset doubles</button></div>
+<div class="notice" id="notice"></div>
+</section>
+<section class="card"><h2>Balances</h2><div id="balances"></div></section>
+<section class="card"><h2>Hole ledger</h2><div id="ledger" class="muted">No holes recorded yet.</div><div class="actions"><button id="end">End / reset round</button></div></section>
+</div>
+</main>
+<script>
+(()=> {
+const $=id=>document.getElementById(id);
+let names=['Player 1','Player 2','Player 3','Player 4'],players=[],format='skins',base=1,hole=1,carry=0,history=[],doubles={},eligible={},balance={},started=false;
+const money=v=>'$'+Number(v).toFixed(2);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderNames(){$('names').innerHTML=names.map((n,i)=>`<div class="row"><input data-name="${i}" value="${esc(n)}" aria-label="Player name"><button data-del="${i}">Remove</button></div>`).join('');$('names').querySelectorAll('[data-name]').forEach(x=>x.onchange=()=>names[+x.dataset.name]=x.value);$('names').querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{names.splice(+x.dataset.del,1);renderNames()})}
+$('add').onclick=()=>{if(names.length<8){names.push('Player '+(names.length+1));renderNames()}};
+function start(){names=names.map(x=>x.trim()).filter(Boolean);if(names.length<2)return alert('Enter at least two players.');base=+$('base').value;if(!(base>0))return alert('Enter a positive bet.');format=$('format').value;players=names.map((name,id)=>({id,name}));balance={};players.forEach(p=>balance[p.id]=0);hole=1;carry=0;history=[];eligible={};players.forEach(p=>eligible[p.id]=true);doubles={};started=true;$('game').classList.remove('hidden');$('format').disabled=$('base').disabled=$('start').disabled=true;render()}
+function render(){$('holeTitle').textContent='Hole '+hole+(hole<=9?' · Front nine':' · Back nine');$('formatTag').textContent=format==='skins'?'Skins · carry':'Cats · push';$('doubles').innerHTML=players.map(p=>`<div class="player row"><div><b>${esc(p.name)}</b><small>${eligible[p.id]?'Double available':'Double used up this nine'}</small></div><button data-double="${p.id}" ${!eligible[p.id]?'disabled':''}>${doubles[p.id]?'✓ Doubled':'Double bet'}</button></div>`).join('');$('doubles').querySelectorAll('[data-double]').forEach(b=>b.onclick=()=>{doubles[b.dataset.double]=!doubles[b.dataset.double];render()});$('winner').innerHTML='<option value="tie">Tie / push</option>'+players.map(p=>`<option value="${p.id}">${esc(p.name)} wins hole</option>`).join('');$('balances').innerHTML=players.map(p=>`<div class="row player"><span>${esc(p.name)}</span><span class="money ${balance[p.id]>=0?'pos':'neg'}">${money(balance[p.id])}</span></div>`).join('');$('ledger').innerHTML=history.length?history.slice().reverse().map(h=>`<div class="ledger"><div class="row"><b>Hole ${h.hole}</b><b>${h.winner==='tie'?'Tie':esc(players.find(p=>p.id===+h.winner)?.name||'Winner')}</b></div><div class="muted">${h.details}${h.carried?' · carried forward':''} · hole value ${money(h.value)}</div></div>`).join(''):'No holes recorded yet.'}
+function record(){let win=$('winner').value,stake=base+carry;let before={hole,carry,balance:{...balance},eligible:{...eligible},doubles:{...doubles}};let details=[];if(win==='tie'){players.forEach(p=>details.push(p.name+' pushes'));carry=format==='skins'?carry+base*players.length:0;}else{players.forEach(p=>{if(p.id===+win){balance[p.id]+=base*(players.length-1);details.push(p.name+' wins hole');}else{let loss=base*(doubles[p.id]?2:1);balance[p.id]-=loss;details.push(p.name+' pays '+money(loss));if(doubles[p.id])eligible[p.id]=false;}});carry=0;}history.push({...before,winner:win,value:stake,details:details.join(' · '),carried:win==='tie'&&format==='skins'});$('notice').textContent=win==='tie'?(format==='skins'?'Tie — value carries forward.':'Tie — push; next hole starts at base.'):'Recorded. Losing doubles are unavailable for the rest of this nine.';hole++;doubles={};if(hole===10){players.forEach(p=>eligible[p.id]=true);$('notice').textContent+=' Back nine started; doubles reset.'}render()}
+function undo(){if(!history.length)return;let h=history.pop();hole=h.hole;carry=h.carry;balance=h.balance;eligible=h.eligible;doubles=h.doubles;render()}
+$('start').onclick=start;$('record').onclick=record;$('undo').onclick=undo;$('resetNine').onclick=()=>{hole=hole<=9?10:1;carry=0;players.forEach(p=>eligible[p.id]=true);doubles={};render();$('notice').textContent='New nine started; double options reset.'};$('end').onclick=()=>{if(confirm('Reset this round and all balances?')){started=false;$('game').classList.add('hidden');$('format').disabled=$('base').disabled=$('start').disabled=false;renderNames()}};
+renderNames();
+})();
+</script>
+</body></html>
